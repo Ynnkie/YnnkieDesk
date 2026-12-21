@@ -1,32 +1,38 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.16)    # 最低版本要求
+project(YnnkieDesk VERSION 1.0.0 LANGUAGES CXX) # 项目名称 版本号 语言
 
-project(ynnkiedesk VERSION 0.1 LANGUAGES CXX)
+set(CMAKE_AUTOUIC ON)   # 自动处理UI文件
+set(CMAKE_AUTOMOC ON)   # 自动处理MOC文件
+set(CMAKE_AUTORCC ON)   # 自动处理资源文件
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)  # 设置C++标准
+set(CMAKE_CXX_STANDARD_REQUIRED ON) # 要求使用C++标准
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)   # 查找Qt6模块
 
-qt_standard_project_setup()
+qt_standard_project_setup() # 设置Qt项目的标准配置
 
-qt_add_executable(ynnkiedesk
-    main.cpp
-    mainwindow.cpp
-    mainwindow.h
+# 设置路径变量
+set(EXE_PATH ${CMAKE_SOURCE_DIR}/bin)   # 可执行文件输出路径
+set(LIB_PATH ${CMAKE_SOURCE_DIR}/bin)   # 库文件输出路径
+
+set(EXECUTABLE_OUTPUT_PATH ${EXE_PATH}) # 设置可执行文件输出路径
+
+# 添加子目录
+add_subdirectory(main)
+
+qt_add_executable(${PROJECT_NAME})  # 创建可执行文件
+
+# 链接库
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    # QT
+    Qt6::Widgets
+    # 自定义
+    main
 )
 
-target_link_libraries(ynnkiedesk PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
-
-set_target_properties(ynnkiedesk PROPERTIES
-    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
-    MACOSX_BUNDLE TRUE
-    WIN32_EXECUTABLE TRUE
-)
-
-include(GNUInstallDirs)
-install(TARGETS ynnkiedesk
-    BUNDLE DESTINATION .
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+# 设置目标属性
+set_target_properties(
+    ${PROJECT_NAME} PROPERTIES
+    WIN32_EXECUTABLE TRUE   # 设置为Windows应用程序
 )
