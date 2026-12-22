@@ -3,6 +3,8 @@ project(main)   # 项目名称
 
 set(LIBRARY_OUTPUT_PATH ${LIB_PATH})    # 库文件输出目录
 
+include_directories(../public)  # 包含公共头文件目录
+
 aux_source_directory(./ MAIN_SRC)   # 添加源文件
 add_library(${PROJECT_NAME} SHARED ${MAIN_SRC}) # 创建库文件
 
@@ -11,4 +13,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     # QT6
     Qt6::Widgets
     # 自定义
+    public
 )

@@ -18,6 +18,7 @@ set(EXECUTABLE_OUTPUT_PATH ${EXE_PATH}) # 设置可执行文件输出路径
 
 # 添加子目录
 add_subdirectory(main)
+add_subdirectory(public)
 
 qt_add_executable(${PROJECT_NAME})  # 创建可执行文件
 
@@ -27,6 +28,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Widgets
     # 自定义
     main
+    public
 )
 
 # 设置目标属性
