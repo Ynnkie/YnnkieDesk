@@ -13,12 +13,14 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)   # 查找Qt6模块
 # 设置路径变量
 set(EXE_PATH ${CMAKE_SOURCE_DIR}/bin)   # 可执行文件输出路径
 set(LIB_PATH ${CMAKE_SOURCE_DIR}/bin)   # 库文件输出路径
+set(SOFTWARE_PATH ${CMAKE_SOURCE_DIR}/bin/plugin) # 软件输出路径
 
 set(EXECUTABLE_OUTPUT_PATH ${EXE_PATH}) # 设置可执行文件输出路径
 
 # 添加子目录
 add_subdirectory(main)
 add_subdirectory(public)
+add_subdirectory(test)
 
 qt_add_executable(${PROJECT_NAME})  # 创建可执行文件
 
@@ -29,10 +31,11 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     # 自定义
     main
     public
+    test
 )
 
 # 设置目标属性
 set_target_properties(
     ${PROJECT_NAME} PROPERTIES
-    WIN32_EXECUTABLE TRUE   # 设置为Windows应用程序
+    WIN32_EXECUTABLE FALSE   # 设置为Windows应用程序
 )
