@@ -1,4 +1,5 @@
 #include "searchbar.h"
+#include "stddefine.h"
 
 #include <algorithm>
 
@@ -15,12 +16,20 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPalette>
 #include <QProcess>
 #include <QSet>
 #include <QSizePolicy>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVBoxLayout>
 
 #ifndef NOMINMAX
@@ -40,6 +49,7 @@ SearchBar::SearchBar(QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
+    // 输入框
     searchInput = new QLineEdit(this);
     searchInput->setPlaceholderText("请输入搜索内容");
     const QColor searchBackground = searchInput->palette().color(QPalette::Base);
@@ -54,6 +64,7 @@ SearchBar::SearchBar(QWidget *parent)
     searchInput->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     layout->addWidget(searchInput);
 
+    // 搜索结果列表
     resultsList = new QListWidget(this);
     resultsList->setSelectionMode(QAbstractItemView::SingleSelection);
     resultsList->setUniformItemSizes(true);
@@ -69,15 +80,15 @@ SearchBar::SearchBar(QWidget *parent)
     resultsList->hide();
     layout->addWidget(resultsList);
 
+    // 网络访问管理器
+    networkAccessManager = new QNetworkAccessManager(this);
+
     setMinimumSize(1040, 96);
     resize(1040, 96);
     setFocusProxy(searchInput);
 
     connect(searchInput, &QLineEdit::textChanged, this, &SearchBar::updateResults);
-    connect(searchInput, &QLineEdit::returnPressed, this, [this] {
-        if (resultsList->count() > 0)
-            launchProgram(resultsList->item(0));
-    });
+    connect(searchInput, &QLineEdit::returnPressed, this, &SearchBar::handleReturnPressed);
     connect(resultsList, &QListWidget::itemClicked, this, &SearchBar::launchProgram);
 
     loadPrograms();
@@ -207,6 +218,8 @@ void SearchBar::loadPrograms()
 
 void SearchBar::updateResults(const QString &query)
 {
+    ++suggestionRequestId;
+    suggestionsLoading = false;
     resultsList->clear();
     const QString searchText = query.trimmed();
     if (searchText.isEmpty())
@@ -216,8 +229,6 @@ void SearchBar::updateResults(const QString &query)
         return;
     }
 
-    constexpr int resultLimit = 8;  // 限制显示结果的数量
-    constexpr int resultHeight = 72;    // 每个结果项的高度
     const QFileIconProvider iconProvider;
     int matchedCount = 0;
     for (const ProgramEntry &program : programs)
@@ -234,11 +245,9 @@ void SearchBar::updateResults(const QString &query)
         ++matchedCount;
     }
 
-    if (matchedCount == 0)
+    if (matchedCount == 0)  // 如果没有匹配的结果
     {
-        auto *item = new QListWidgetItem("未找到匹配的程序", resultsList);
-        item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
-        item->setSizeHint(QSize(1040, resultHeight));
+        showStatus("未找到匹配的程序，回车进行联网搜索");
     }
 
     // 根据结果数量调整结果列表的高度
@@ -248,11 +257,124 @@ void SearchBar::updateResults(const QString &query)
     resize(qMax(width(), 1040), 96 + resultsList->height());
 }
 
+void SearchBar::handleReturnPressed()
+{
+    if (resultsList->count() == 0)
+        return;
+
+    QListWidgetItem *firstItem = resultsList->item(0);
+    if (firstItem->data(Qt::UserRole).isValid())    // 如果第一个结果项有有效的路径数据
+    {
+        launchProgram(firstItem);
+        return;
+    }
+
+    // 如果第一个结果项没有有效的路径数据，则执行联网搜索
+    const QString query = searchInput->text().trimmed();
+    if (!query.isEmpty() && !suggestionsLoading)
+        requestSuggestions(query);
+}
+
+void SearchBar::requestSuggestions(const QString &query)
+{
+    ++suggestionRequestId;
+    const quint64 requestId = suggestionRequestId;
+    suggestionsLoading = true;
+    showStatus("正在获取搜索建议...");
+
+    // 发送网络请求获取搜索建议
+    QUrl url(QStringLiteral("https://www.baidu.com/sugrec"));
+    QUrlQuery urlQuery;
+    urlQuery.addQueryItem(QStringLiteral("prod"), QStringLiteral("pc"));
+    urlQuery.addQueryItem(QStringLiteral("wd"), query);
+    url.setQuery(urlQuery);
+
+    // 发送网络请求并处理响应
+    auto *reply = networkAccessManager->get(QNetworkRequest(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestId, query] {
+        reply->deleteLater();
+        if (requestId != suggestionRequestId || searchInput->text().trimmed() != query)
+            return;
+
+        suggestionsLoading = false;
+        if (reply->error() != QNetworkReply::NoError)   // 请求失败
+        {
+            STD_DEBUG(GlobalSearch/searchbar.cpp) << "获取搜索建议失败：" << reply->errorString();
+            showStatus("获取搜索建议失败，请检查网络连接");
+            return;
+        }
+
+        const QByteArray response = reply->readAll();
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(response, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject())   // 解析失败
+        {
+            STD_DEBUG(GlobalSearch/searchbar.cpp) << "无法解析搜索建议：" << parseError.errorString();
+            showStatus("搜索建议暂不可用");
+            return;
+        }
+
+        const QJsonArray suggestions = document.object().value(QStringLiteral("g")).toArray();
+        resultsList->clear();
+        for (const QJsonValue &suggestionValue : suggestions)
+        {
+            if (resultsList->count() >= resultLimit)
+                break;
+            if (!suggestionValue.isObject())
+                continue;
+
+            const QString suggestion = suggestionValue.toObject().value(QStringLiteral("q")).toString().trimmed();
+            if (suggestion.isEmpty())
+                continue;
+
+            auto *item = new QListWidgetItem(suggestion, resultsList);
+            item->setData(Qt::UserRole, suggestion);
+            item->setData(Qt::UserRole + 2, true);
+            item->setSizeHint(QSize(1040, resultHeight));
+        }
+
+        if (resultsList->count() == 0)
+        {
+            showStatus("暂无搜索建议");
+            return;
+        }
+
+        resultsList->setFixedHeight(resultsList->count() * resultHeight + 2 * resultsList->frameWidth());
+        resultsList->show();
+        resize(qMax(width(), 1040), 96 + resultsList->height());
+    });
+}
+
+void SearchBar::showStatus(const QString &message)
+{
+    resultsList->clear();
+    auto *item = new QListWidgetItem(message, resultsList);
+    item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
+    item->setSizeHint(QSize(1040, 72));
+    resultsList->setFixedHeight(72 + 2 * resultsList->frameWidth());
+    resultsList->show();
+    resize(qMax(width(), 1040), 96 + resultsList->height());
+}
+
 void SearchBar::launchProgram(QListWidgetItem *item)
 {
     if (!item || !item->data(Qt::UserRole).isValid())
         return;
 
+    if (item->data(Qt::UserRole + 2).toBool())  // 如果是搜索建议
+    {
+        QUrl url(QStringLiteral("https://cn.bing.com/search"));
+        QUrlQuery query;
+        query.addQueryItem(QStringLiteral("q"), item->data(Qt::UserRole).toString());
+        url.setQuery(query);
+        if (!QDesktopServices::openUrl(url))
+            qWarning() << "无法打开百度搜索：" << url;
+        else
+            hide();
+        return;
+    }
+
+    // 如果是有路径的搜索结果
     const QString path = item->data(Qt::UserRole).toString();
     const bool isShortcut = item->data(Qt::UserRole + 1).toBool();
     const bool started = isShortcut ? QDesktopServices::openUrl(QUrl::fromLocalFile(path)) : QProcess::startDetached(path); // 根据是否为快捷方式选择启动方式

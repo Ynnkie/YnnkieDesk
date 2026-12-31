@@ -8,7 +8,7 @@ set(CMAKE_AUTORCC ON)   # 自动处理资源文件
 set(CMAKE_CXX_STANDARD 17)  # 设置C++标准
 set(CMAKE_CXX_STANDARD_REQUIRED ON) # 要求使用C++标准
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)   # 查找Qt6模块
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network)   # 查找Qt6模块
 
 # 设置路径变量
 set(EXE_PATH ${CMAKE_SOURCE_DIR}/bin)   # 可执行文件输出路径

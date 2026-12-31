@@ -13,6 +13,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE LIBRARY)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     # QT6
     Qt6::Widgets
+    Qt6::Network
     # 自定义
     public
 )
