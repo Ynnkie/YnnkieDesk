@@ -3,11 +3,13 @@
 #include "stddefine.h"
 
 #include <QCoreApplication>
-#include <QDebug>
+#include <QCursor>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
 #include <QVBoxLayout>
 
 #ifndef NOMINMAX
@@ -21,7 +23,7 @@ MainWindow::MainWindow(QWidget *parent)
     auto *layout = new QVBoxLayout(this);
 
     // 搜索栏
-    QPushButton *openButton = new QPushButton("打开搜索栏", this);
+    QPushButton *openButton = new QPushButton("启用搜索栏", this);
     layout->addWidget(openButton);
     searchBar = new SearchBar(this);
     connect(openButton, &QPushButton::clicked, this, &MainWindow::showSearchBar);
@@ -145,6 +147,17 @@ void MainWindow::showSearchBar()
 {
     // 还原并激活搜索栏，确保焦点转移到搜索栏
     searchBar->showNormal();
+    QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    if (screen)
+    {
+        const QRect screenGeometry = screen->availableGeometry();
+        const int x = screenGeometry.left() + qMax(0, (screenGeometry.width() - searchBar->width()) / 2);
+        const int preferredY = screenGeometry.top() + screenGeometry.height() / 4;
+        const int maxY = qMax(screenGeometry.top(), screenGeometry.bottom() + 1 - searchBar->height());
+        searchBar->move(x, qMin(preferredY, maxY));
+    }
     searchBar->raise();
     searchBar->activateWindow();
     searchBar->setFocus(Qt::OtherFocusReason);

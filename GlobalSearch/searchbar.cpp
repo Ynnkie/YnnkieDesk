@@ -7,11 +7,15 @@
 #include <QDesktopServices>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFileIconProvider>
 #include <QAbstractItemView>
+#include <QColor>
 #include <QDebug>
+#include <QFont>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QPalette>
 #include <QProcess>
 #include <QSet>
 #include <QSizePolicy>
@@ -29,6 +33,8 @@ SearchBar::SearchBar(QWidget *parent)
     : QWidget(parent, Qt::Window | Qt::FramelessWindowHint)
 {
     setWindowTitle("搜索栏");
+    setAttribute(Qt::WA_TranslucentBackground);
+    setAutoFillBackground(false);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -36,7 +42,15 @@ SearchBar::SearchBar(QWidget *parent)
 
     searchInput = new QLineEdit(this);
     searchInput->setPlaceholderText("请输入搜索内容");
-    searchInput->setMinimumSize(520, 48);
+    const QColor searchBackground = searchInput->palette().color(QPalette::Base);
+    searchInput->setStyleSheet(QStringLiteral("QLineEdit { background-color: %1; }").arg(searchBackground.name(QColor::HexRgb)));
+    searchInput->setMinimumSize(1040, 96);
+    QFont searchFont = searchInput->font();
+    if (searchFont.pointSizeF() > 0)
+        searchFont.setPointSizeF(searchFont.pointSizeF() * 2);
+    else if (searchFont.pixelSize() > 0)
+        searchFont.setPixelSize(searchFont.pixelSize() * 2);
+    searchInput->setFont(searchFont);
     searchInput->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     layout->addWidget(searchInput);
 
@@ -44,12 +58,19 @@ SearchBar::SearchBar(QWidget *parent)
     resultsList->setSelectionMode(QAbstractItemView::SingleSelection);
     resultsList->setUniformItemSizes(true);
     resultsList->setSpacing(0);
+    resultsList->setIconSize(QSize(48, 48));
+    QFont resultsFont = resultsList->font();
+    if (resultsFont.pointSizeF() > 0)
+        resultsFont.setPointSizeF(resultsFont.pointSizeF() * 2);
+    else if (resultsFont.pixelSize() > 0)
+        resultsFont.setPixelSize(resultsFont.pixelSize() * 2);
+    resultsList->setFont(resultsFont);
     resultsList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     resultsList->hide();
     layout->addWidget(resultsList);
 
-    setMinimumSize(520, 48);
-    resize(520, 48);
+    setMinimumSize(1040, 96);
+    resize(1040, 96);
     setFocusProxy(searchInput);
 
     connect(searchInput, &QLineEdit::textChanged, this, &SearchBar::updateResults);
@@ -191,12 +212,13 @@ void SearchBar::updateResults(const QString &query)
     if (searchText.isEmpty())
     {
         resultsList->hide();
-        resize(width(), 48);
+        resize(width(), 96);
         return;
     }
 
     constexpr int resultLimit = 8;  // 限制显示结果的数量
-    constexpr int resultHeight = 36;    // 每个结果项的高度
+    constexpr int resultHeight = 72;    // 每个结果项的高度
+    const QFileIconProvider iconProvider;
     int matchedCount = 0;
     for (const ProgramEntry &program : programs)
     {
@@ -205,9 +227,10 @@ void SearchBar::updateResults(const QString &query)
             continue;
 
         auto *item = new QListWidgetItem(program.name, resultsList);
+        item->setIcon(iconProvider.icon(QFileInfo(program.path)));
         item->setData(Qt::UserRole, program.path);
         item->setData(Qt::UserRole + 1, program.isShortcut);
-        item->setSizeHint(QSize(520, resultHeight));
+        item->setSizeHint(QSize(1040, resultHeight));
         ++matchedCount;
     }
 
@@ -215,14 +238,14 @@ void SearchBar::updateResults(const QString &query)
     {
         auto *item = new QListWidgetItem("未找到匹配的程序", resultsList);
         item->setFlags(item->flags() & ~(Qt::ItemIsEnabled | Qt::ItemIsSelectable));
-        item->setSizeHint(QSize(520, resultHeight));
+        item->setSizeHint(QSize(1040, resultHeight));
     }
 
     // 根据结果数量调整结果列表的高度
     const int visibleRows = qMin(resultsList->count(), resultLimit);
     resultsList->setFixedHeight(visibleRows * resultHeight + 2 * resultsList->frameWidth());
     resultsList->show();
-    resize(qMax(width(), 520), 48 + resultsList->height());
+    resize(qMax(width(), 1040), 96 + resultsList->height());
 }
 
 void SearchBar::launchProgram(QListWidgetItem *item)
