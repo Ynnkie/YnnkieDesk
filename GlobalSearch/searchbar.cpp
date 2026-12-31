@@ -42,6 +42,8 @@ SearchBar::SearchBar(QWidget *parent)
 
     resultsList = new QListWidget(this);
     resultsList->setSelectionMode(QAbstractItemView::SingleSelection);
+    resultsList->setUniformItemSizes(true);
+    resultsList->setSpacing(0);
     resultsList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     resultsList->hide();
     layout->addWidget(resultsList);
@@ -71,15 +73,14 @@ bool SearchBar::event(QEvent *event)
 
 QChar SearchBar::pinyinInitial(QChar character)
 {
+    // GB2312编码
     const wchar_t wideCharacter = static_cast<wchar_t>(character.unicode());
     char encodedCharacter[2] = {};
-    if (WideCharToMultiByte(936, 0, &wideCharacter, 1, encodedCharacter,
-                            sizeof(encodedCharacter), nullptr, nullptr) != 2)
+    if (WideCharToMultiByte(936, 0, &wideCharacter, 1, encodedCharacter, sizeof(encodedCharacter), nullptr, nullptr) != 2)  // 将Unicode字符转换为GB2312编码
         return {};
 
-    const ushort code = (static_cast<uchar>(encodedCharacter[0]) << 8) |
-                        static_cast<uchar>(encodedCharacter[1]);
-    // GB2312 的一级汉字按拼音首字母排列。
+    const ushort code = (static_cast<uchar>(encodedCharacter[0]) << 8) | static_cast<uchar>(encodedCharacter[1]);   // 将GB2312编码转换为16位整数
+    // GB2312 的一级汉字按拼音首字母排列
     if (code >= 0xB0A1 && code <= 0xB0C4) return QChar(u'A');
     if (code >= 0xB0C5 && code <= 0xB2C0) return QChar(u'B');
     if (code >= 0xB2C1 && code <= 0xB4ED) return QChar(u'C');
@@ -112,7 +113,7 @@ QString SearchBar::initialsFor(const QString &text) const
     bool insideAsciiWord = false;
     for (qsizetype index = 0; index < text.size(); ++index)
     {
-        const QChar character = text.at(index);
+        const QChar character = text[index];
         const QChar initial = pinyinInitial(character);
         if (!initial.isNull())
         {
@@ -121,11 +122,10 @@ QString SearchBar::initialsFor(const QString &text) const
             continue;
         }
 
-        if (character.unicode() < 128 && character.isLetterOrNumber())
+        if (character.unicode() < 128 && character.isLetterOrNumber())  // ASCII字符
         {
-            const bool camelCaseBoundary =
-                index > 0 && text.at(index - 1).isLower() && character.isUpper();
-            if (!insideAsciiWord || camelCaseBoundary)
+            const bool camelCaseBoundary = index > 0 && text[index - 1].isLower() && character.isUpper();   // 判断是否为驼峰命名边界
+            if (!insideAsciiWord || camelCaseBoundary)  // 首字母大写
                 initials.append(character.toUpper());
             insideAsciiWord = true;
         }
@@ -154,50 +154,28 @@ void SearchBar::loadPrograms()
         programs.append({name, path, isShortcut, initialsFor(name)});
     };
 
-    QStringList applicationDirectories =
-        QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
-    const QString appData = qEnvironmentVariable("APPDATA");
+    QStringList applicationDirectories = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);   // 获取应用程序目录
+    const QString appData = qEnvironmentVariable("APPDATA");    // 获取应用程序数据目录
     if (!appData.isEmpty())
         applicationDirectories.append(QDir(appData).filePath("Microsoft/Windows/Start Menu"));
     const QString programData = qEnvironmentVariable("ProgramData");
     if (!programData.isEmpty())
         applicationDirectories.append(QDir(programData).filePath("Microsoft/Windows/Start Menu"));
 
-    QSet<QString> scannedDirectories;
+    QSet<QString> scannedDirectories;   // 已扫描的目录
     for (const QString &directory : applicationDirectories)
     {
-        const QString normalizedDirectory = QDir::cleanPath(directory).toCaseFolded();
+        const QString normalizedDirectory = QDir::cleanPath(directory).toCaseFolded();  // 将目录路径转换为小写并去除多余的分隔符
         if (scannedDirectories.contains(normalizedDirectory))
             continue;
         scannedDirectories.insert(normalizedDirectory);
 
-        QDirIterator iterator(directory, {"*.lnk", "*.exe"},
-                              QDir::Files | QDir::Hidden | QDir::System,
-                              QDirIterator::Subdirectories);
-        while (iterator.hasNext())
+        QDirIterator iterator(directory, {"*.lnk", "*.exe"}, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);  // 递归扫描目录
+        while (iterator.hasNext())  // 遍历所有文件
         {
             iterator.next();
             const QFileInfo fileInfo = iterator.fileInfo();
             addProgram(fileInfo, fileInfo.suffix().compare("lnk", Qt::CaseInsensitive) == 0);
-        }
-    }
-
-    QStringList pathDirectories = qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
-    const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
-    if (!localAppData.isEmpty())
-        pathDirectories.append(QDir(localAppData).filePath("Microsoft/WindowsApps"));
-    for (const QString &directory : pathDirectories)
-    {
-        const QString normalizedDirectory = QDir::cleanPath(directory).toCaseFolded();
-        if (scannedDirectories.contains(normalizedDirectory))
-            continue;
-        scannedDirectories.insert(normalizedDirectory);
-
-        QDirIterator iterator(directory, {"*.exe"}, QDir::Files);
-        while (iterator.hasNext())
-        {
-            iterator.next();
-            addProgram(iterator.fileInfo(), false);
         }
     }
 
@@ -217,13 +195,13 @@ void SearchBar::updateResults(const QString &query)
         return;
     }
 
-    constexpr int resultLimit = 8;
-    constexpr int resultHeight = 36;
+    constexpr int resultLimit = 8;  // 限制显示结果的数量
+    constexpr int resultHeight = 36;    // 每个结果项的高度
     int matchedCount = 0;
     for (const ProgramEntry &program : programs)
     {
-        if (!program.name.contains(searchText, Qt::CaseInsensitive) &&
-            !program.abbreviation.contains(searchText, Qt::CaseInsensitive))
+        if (!program.name.contains(searchText, Qt::CaseInsensitive) &&  // 名称不匹配
+            !program.abbreviation.contains(searchText, Qt::CaseInsensitive))    // 首字母不匹配
             continue;
 
         auto *item = new QListWidgetItem(program.name, resultsList);
@@ -240,7 +218,9 @@ void SearchBar::updateResults(const QString &query)
         item->setSizeHint(QSize(520, resultHeight));
     }
 
-    resultsList->setFixedHeight(qMin(resultsList->count(), resultLimit) * resultHeight);
+    // 根据结果数量调整结果列表的高度
+    const int visibleRows = qMin(resultsList->count(), resultLimit);
+    resultsList->setFixedHeight(visibleRows * resultHeight + 2 * resultsList->frameWidth());
     resultsList->show();
     resize(qMax(width(), 520), 48 + resultsList->height());
 }
@@ -252,9 +232,7 @@ void SearchBar::launchProgram(QListWidgetItem *item)
 
     const QString path = item->data(Qt::UserRole).toString();
     const bool isShortcut = item->data(Qt::UserRole + 1).toBool();
-    const bool started = isShortcut
-        ? QDesktopServices::openUrl(QUrl::fromLocalFile(path))
-        : QProcess::startDetached(path);
+    const bool started = isShortcut ? QDesktopServices::openUrl(QUrl::fromLocalFile(path)) : QProcess::startDetached(path); // 根据是否为快捷方式选择启动方式
     if (!started)
     {
         qWarning() << "无法启动程序：" << path;

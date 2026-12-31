@@ -16,18 +16,18 @@ public:
     ~MainWindow();
 
 protected:
-    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
+    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;   // 快捷键唤醒搜索框
 
 private:
-    static constexpr int SearchBarHotKeyId = 0x5944;
-    static bool toWindowsHotKey(const QKeySequence &sequence, unsigned int &modifiers, unsigned int &virtualKey);
+    static constexpr int SearchBarHotKeyId = 0x5944;    // 热键ID
+    static bool toWindowsHotKey(const QKeySequence &sequence, unsigned int &modifiers, unsigned int &virtualKey);   // 将QKeySequence转换为Windows热键
 
-    void showSearchBar();
-    void applyHotKey();
+    void showSearchBar();   // 显示搜索栏
+    void applyHotKey(); // 应用热键
 
-    SearchBar *searchBar = nullptr;
-    QKeySequenceEdit *hotKeyEdit = nullptr;
-    QLabel *hotKeyStatus = nullptr;
-    QKeySequence registeredHotKey;
-    bool hotKeyRegistered = false;
+    SearchBar *searchBar = nullptr; // 搜索栏
+    QKeySequenceEdit *hotKeyEdit = nullptr; // 热键编辑框
+    QLabel *hotKeyStatus = nullptr; // 热键状态标签
+    QKeySequence registeredHotKey;  // 注册的热键
+    bool hotKeyRegistered = false;  // 热键是否已注册
 };

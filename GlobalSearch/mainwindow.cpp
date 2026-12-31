@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "searchbar.h"
+#include "stddefine.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -18,12 +19,14 @@ MainWindow::MainWindow(QWidget *parent)
     : QWidget(parent)
 {
     auto *layout = new QVBoxLayout(this);
+
+    // 搜索栏
     QPushButton *openButton = new QPushButton("打开搜索栏", this);
     layout->addWidget(openButton);
-
     searchBar = new SearchBar(this);
     connect(openButton, &QPushButton::clicked, this, &MainWindow::showSearchBar);
 
+    // 全局快捷键
     auto *hotKeyLayout = new QHBoxLayout;
     hotKeyLayout->addWidget(new QLabel("全局快捷键：", this));
     hotKeyEdit = new QKeySequenceEdit(QKeySequence(Qt::AltModifier | Qt::Key_P), this);
@@ -32,12 +35,11 @@ MainWindow::MainWindow(QWidget *parent)
     auto *applyButton = new QPushButton("应用", this);
     hotKeyLayout->addWidget(applyButton);
     layout->addLayout(hotKeyLayout);
-
     hotKeyStatus = new QLabel(this);
     layout->addWidget(hotKeyStatus);
-
     connect(applyButton, &QPushButton::clicked, this, &MainWindow::applyHotKey);
 
+    // 注册快捷键
     registeredHotKey = QKeySequence(Qt::AltModifier | Qt::Key_P);
     if (auto *application = QCoreApplication::instance())
         application->installNativeEventFilter(this);
@@ -51,9 +53,9 @@ MainWindow::~MainWindow()
     if (hotKeyRegistered)
     {
         if (!UnregisterHotKey(nullptr, SearchBarHotKeyId))
-            qWarning() << "无法注销系统全局快捷键"
-                       << registeredHotKey.toString(QKeySequence::NativeText)
-                       << "错误码：" << GetLastError();
+            STD_DEBUG(GlobalSearch/mainWindow.cpp) << "无法注销系统全局快捷键"
+                << registeredHotKey.toString(QKeySequence::NativeText)
+                << "错误码：" << GetLastError();
     }
 }
 
@@ -74,15 +76,17 @@ bool MainWindow::nativeEventFilter(const QByteArray &eventType, void *message, q
 
 bool MainWindow::toWindowsHotKey(const QKeySequence &sequence, unsigned int &modifiers, unsigned int &virtualKey)
 {
-    if (sequence.count() != 1)
+    if (sequence.count() != 1)  // 只支持单个按键组合
         return false;
 
+    // 忽略非修饰键
     const QKeyCombination combination = sequence[0];
     const Qt::KeyboardModifiers keyModifiers = combination.keyboardModifiers();
     if (keyModifiers.testFlag(Qt::KeypadModifier) ||
         keyModifiers.testFlag(Qt::GroupSwitchModifier))
         return false;
 
+    // 忽略重复按键
     modifiers = MOD_NOREPEAT;
     if (keyModifiers.testFlag(Qt::AltModifier))
         modifiers |= MOD_ALT;
@@ -95,6 +99,7 @@ bool MainWindow::toWindowsHotKey(const QKeySequence &sequence, unsigned int &mod
     if (modifiers == MOD_NOREPEAT)
         return false;
 
+    // 转换为虚拟键码
     const int key = combination.key();
     if (key >= Qt::Key_A && key <= Qt::Key_Z)
     {
@@ -112,6 +117,7 @@ bool MainWindow::toWindowsHotKey(const QKeySequence &sequence, unsigned int &mod
         return true;
     }
 
+    // 其他常用按键
     switch (key)
     {
     case Qt::Key_Space: virtualKey = VK_SPACE; break;
@@ -146,10 +152,11 @@ void MainWindow::showSearchBar()
 
 void MainWindow::applyHotKey()
 {
+    // 获取当前快捷键
     const QKeySequence requestedHotKey = hotKeyEdit->keySequence();
     UINT modifiers = 0;
     UINT virtualKey = 0;
-    if (!MainWindow::toWindowsHotKey(requestedHotKey, modifiers, virtualKey))
+    if (!MainWindow::toWindowsHotKey(requestedHotKey, modifiers, virtualKey))   // 无效快捷键
     {
         hotKeyStatus->setText("快捷键需包含修饰键，并使用单个字母、数字、功能键或常用按键。");
         hotKeyEdit->setKeySequence(registeredHotKey);
@@ -164,7 +171,7 @@ void MainWindow::applyHotKey()
 
     const QKeySequence previousHotKey = registeredHotKey;
     const bool hadRegisteredHotKey = hotKeyRegistered;
-    if (hadRegisteredHotKey)
+    if (hadRegisteredHotKey)    // 注销当前快捷键
     {
         if (!UnregisterHotKey(nullptr, SearchBarHotKeyId))
         {
@@ -175,15 +182,15 @@ void MainWindow::applyHotKey()
         hotKeyRegistered = false;
     }
 
-    if (!RegisterHotKey(nullptr, SearchBarHotKeyId, modifiers, virtualKey))
+    if (!RegisterHotKey(nullptr, SearchBarHotKeyId, modifiers, virtualKey)) // 注册新快捷键失败
     {
         const DWORD registrationError = GetLastError();
         bool previousHotKeyRestored = false;
-        if (hadRegisteredHotKey)
+        if (hadRegisteredHotKey)    // 恢复之前的快捷键
         {
             UINT previousModifiers = 0;
             UINT previousVirtualKey = 0;
-            if (MainWindow::toWindowsHotKey(previousHotKey, previousModifiers, previousVirtualKey) &&
+            if (toWindowsHotKey(previousHotKey, previousModifiers, previousVirtualKey) &&
                 RegisterHotKey(nullptr, SearchBarHotKeyId, previousModifiers, previousVirtualKey))
             {
                 hotKeyRegistered = true;
@@ -191,14 +198,12 @@ void MainWindow::applyHotKey()
             }
             else
             {
-                qWarning() << "无法恢复之前的全局快捷键，错误码：" << GetLastError();
+                STD_DEBUG(GlobalSearch/mainwindow.cpp) << "无法恢复之前的全局快捷键，错误码：" << GetLastError();
             }
         }
         hotKeyStatus->setText(QString("快捷键注册失败，错误码：%1%2")
                                   .arg(registrationError)
-                                  .arg(hadRegisteredHotKey && !previousHotKeyRestored
-                                           ? "；之前的快捷键也未能恢复"
-                                           : ""));
+                                  .arg(hadRegisteredHotKey && !previousHotKeyRestored ? "；之前的快捷键也未能恢复" : ""));
         hotKeyEdit->setKeySequence(previousHotKey);
         return;
     }
