@@ -21,6 +21,7 @@ set(EXECUTABLE_OUTPUT_PATH ${EXE_PATH}) # 设置可执行文件输出路径
 add_subdirectory(main)
 add_subdirectory(public)
 add_subdirectory(test)
+add_subdirectory(globalsearch)
 
 qt_add_executable(${PROJECT_NAME})  # 创建可执行文件
 
@@ -32,6 +33,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     main
     public
     test
+    globalsearch
 )
 
 # 设置目标属性
