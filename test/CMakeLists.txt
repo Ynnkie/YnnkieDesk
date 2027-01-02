@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)    # CMake最小版本要求
 project(test)   # 项目名称
 
-set(LIBRARY_OUTPUT_PATH ${SOFTWARE_PATH})   # 软件输出目录
+set(LIBRARY_OUTPUT_PATH ${PLUGIN_PATH}/${PROJECT_NAME})   # 测试插件独立输出目录
 
 include_directories(../public)  # 包含公共头文件目录
 

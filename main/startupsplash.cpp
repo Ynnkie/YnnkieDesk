@@ -1,7 +1,5 @@
 #include "startupsplash.h"
 
-#include <QElapsedTimer>
-#include <QEventLoop>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QScreen>
@@ -12,6 +10,18 @@ StartupSplash::StartupSplash(QWidget *parent)
 {
     setFixedSize(360, 280);
     setWindowFlags(Qt::SplashScreen | Qt::WindowStaysOnTopHint);    // 启动窗口 | 窗口置顶
+
+    m_progressAnimation.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_progressAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        m_progress = value.toReal();
+        update();
+    });
+    connect(&m_progressAnimation, &QVariantAnimation::finished, this, [this]() {
+        if (m_finishing && qFuzzyCompare(m_progress, qreal(100.0)))
+        {
+            scheduleCompletion();
+        }
+    });
 }
 
 StartupSplash::~StartupSplash()
@@ -24,22 +34,62 @@ void StartupSplash::showAnimation()
     if (QScreen *screen = QGuiApplication::primaryScreen())
         move(screen->geometry().center() - rect().center());
     show();
+}
 
-    constexpr qint64 animationDurationMs = 1500;    // 动画时长
-    QElapsedTimer elapsed;  // 计时器
-    elapsed.start();    // 开始计时
+void StartupSplash::setProgress(int progress)
+{
+    const int targetProgress = qBound(0, progress, 100);
+    if (m_progressAnimation.state() == QAbstractAnimation::Running
+        && m_progressAnimation.endValue().toReal() == targetProgress)
+    {
+        return;
+    }
 
-    // 动画
-    QEventLoop animationLoop;   // 动画事件循环
-    QTimer animationTimer;  // 动画定时器
-    QObject::connect(&animationTimer, &QTimer::timeout, this, [&]() {
-        m_progress = qMin(100, static_cast<int>(elapsed.elapsed() * 100 / animationDurationMs));
-        update();
-        if (m_progress == 100)
-            animationLoop.quit();
+    m_progressAnimation.stop();
+    if (qFuzzyCompare(m_progress, qreal(targetProgress)))
+    {
+        if (m_finishing && qFuzzyCompare(m_progress, qreal(100.0)))
+        {
+            scheduleCompletion();
+        }
+        return;
+    }
+
+    m_progressAnimation.setStartValue(m_progress);
+    m_progressAnimation.setEndValue(qreal(targetProgress));
+    m_progressAnimation.setDuration(qMax(250, qRound(qAbs(targetProgress - m_progress) * 12.0)));
+    m_progressAnimation.start();
+}
+
+void StartupSplash::setStatusText(const QString &text)
+{
+    m_statusText = text;
+    update();
+}
+
+void StartupSplash::finishAnimation()
+{
+    if (m_finishing)
+    {
+        return;
+    }
+
+    m_finishing = true;
+    setStatusText(QStringLiteral("加载完成"));
+    setProgress(100);
+}
+
+void StartupSplash::scheduleCompletion()
+{
+    if (m_completionHoldStarted)
+    {
+        return;
+    }
+
+    m_completionHoldStarted = true;
+    QTimer::singleShot(1200, this, [this]() {
+        emit animationFinished();
     });
-    animationTimer.start(16);   // 16ms刷新一次
-    animationLoop.exec();   // 进入动画事件循环
 }
 
 void StartupSplash::paintEvent(QPaintEvent *)
@@ -70,15 +120,15 @@ void StartupSplash::paintEvent(QPaintEvent *)
     QPen progressPen(QColor(89, 167, 255), 9);
     progressPen.setCapStyle(Qt::RoundCap);
     painter.setPen(progressPen);
-    painter.drawArc(ring, 90 * 16, -m_progress * 360 * 16);
+    painter.drawArc(ring, 90 * 16, qRound(-m_progress * 360.0 * 16 / 100.0));
 
     // 百分比
     painter.setPen(QColor(239, 243, 250));
     painter.setFont(QFont("Segoe UI", 18, QFont::DemiBold));
-    painter.drawText(ring, Qt::AlignCenter, QStringLiteral("%1%").arg(m_progress));
+    painter.drawText(ring, Qt::AlignCenter, QStringLiteral("%1%").arg(qRound(m_progress)));
 
     // 提示
     painter.setPen(QColor(159, 171, 191));
     painter.setFont(QFont("Microsoft YaHei UI", 9));
-    painter.drawText(QRect(0, 202, width(), 24), Qt::AlignCenter, QStringLiteral("正在启动..."));
+    painter.drawText(QRect(0, 202, width(), 24), Qt::AlignCenter, m_statusText);
 }
